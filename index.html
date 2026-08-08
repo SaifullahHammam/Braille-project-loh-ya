@@ -1,13 +1,18 @@
+```html
 <!DOCTYPE html>
 <html lang="id">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
     <title>Penerjemah 2 Arah (Isyarat & Suara)</title>
+
+    <!-- MediaPipe -->
     <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
     <script src="https://cdn.jsdelivr.net/npm/@mediapipe/control_utils/control_utils.js" crossorigin="anonymous"></script>
     <script src="https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils/drawing_utils.js" crossorigin="anonymous"></script>
     <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js" crossorigin="anonymous"></script>
+
     <style>
         body {
             font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
@@ -19,17 +24,47 @@
             margin: 0;
             padding: 20px;
         }
-        h1 { color: #4da6ff; margin-bottom: 5px; text-align: center;}
-        .container { position: relative; margin-top: 10px; }
-        .input_video { display: none; }
+
+        h1 {
+            color: #4da6ff;
+            margin-bottom: 5px;
+            text-align: center;
+        }
+
+        .container {
+            position: relative;
+            margin-top: 10px;
+            text-align: center;
+        }
+
+        .input_video {
+            display: none;
+        }
+
         .output_canvas {
             border: 3px solid #4da6ff;
             border-radius: 10px;
             background-color: #000;
-            transform: scaleX(-1);
             max-width: 100%;
         }
-        
+
+        /* Tombol switch kamera */
+        #btnSwitchCamera {
+            background-color: #4da6ff;
+            color: #1e1e1e;
+            border: none;
+            padding: 10px 15px;
+            font-size: 16px;
+            font-weight: bold;
+            border-radius: 5px;
+            cursor: pointer;
+            margin-top: 10px;
+        }
+
+        #btnSwitchCamera:hover {
+            background-color: #3388dd;
+        }
+
         /* Layout Pembagian Panel */
         .panel-container {
             display: flex;
@@ -38,6 +73,7 @@
             width: 100%;
             max-width: 800px;
         }
+
         .panel {
             background-color: #333;
             padding: 20px;
@@ -45,7 +81,7 @@
             flex: 1;
             text-align: center;
         }
-        
+
         /* Panel Isyarat */
         .detected-letter {
             font-size: 60px;
@@ -68,209 +104,919 @@
             margin: 5px;
             transition: 0.3s;
         }
-        button:hover { background-color: #3388dd; }
-        button:disabled { background-color: #555; cursor: not-allowed; }
-        .mic-btn { background-color: #ff4d4d; color: white;}
-        .mic-btn:hover { background-color: #dd3333; }
+
+        button:hover {
+            background-color: #3388dd;
+        }
+
+        button:disabled {
+            background-color: #555;
+            cursor: not-allowed;
+        }
+
+        .mic-btn {
+            background-color: #ff4d4d;
+            color: white;
+        }
+
+        .mic-btn:hover {
+            background-color: #dd3333;
+        }
+
         #sttResult {
             margin-top: 15px;
             font-style: italic;
             color: #ccc;
             min-height: 24px;
         }
+
+        /* Status kamera */
+        #cameraStatus {
+            font-size: 13px;
+            color: #aaa;
+            margin-top: 5px;
+        }
+
+        /* Responsive untuk HP */
+        @media (max-width: 700px) {
+            body {
+                padding: 10px;
+            }
+
+            h1 {
+                font-size: 24px;
+            }
+
+            .panel-container {
+                flex-direction: column;
+                gap: 10px;
+            }
+
+            .output_canvas {
+                width: 100%;
+                height: auto;
+            }
+
+            .panel {
+                padding: 15px;
+            }
+        }
     </style>
 </head>
+
 <body>
 
     <h1>Penerjemah 2 Arah (Isyarat & Suara)</h1>
-    
+
+    <!-- ========================================== -->
+    <!-- KAMERA -->
+    <!-- ========================================== -->
+
     <div class="container">
-        <video class="input_video" width="640" height="480" autoplay playsinline></video>
-        <canvas class="output_canvas" width="640" height="480"></canvas>
+
+        <video
+            class="input_video"
+            width="640"
+            height="480"
+            autoplay
+            playsinline>
+        </video>
+
+        <canvas
+            class="output_canvas"
+            width="640"
+            height="480">
+        </canvas>
+
+        <br>
+
+        <!-- Tombol Switch Kamera -->
+        <button id="btnSwitchCamera">
+            🔄 Ganti Kamera
+        </button>
+
+        <div id="cameraStatus">
+            Kamera: Depan
+        </div>
+
     </div>
 
+
+    <!-- ========================================== -->
+    <!-- PANEL -->
+    <!-- ========================================== -->
+
     <div class="panel-container">
+
         <!-- Panel Kiri: Isyarat ke Suara -->
         <div class="panel">
+
             <h3>Isyarat Tangan (Web)</h3>
-            <div style="font-size: 14px; color:#aaa;">Abjad Terdeteksi:</div>
-            <div class="detected-letter" id="letterResult">-</div>
+
+            <div style="font-size: 14px; color:#aaa;">
+                Abjad Terdeteksi:
+            </div>
+
+            <div class="detected-letter" id="letterResult">
+                -
+            </div>
+
         </div>
+
 
         <!-- Panel Kanan: Suara ke Teks ke ESP32 -->
         <div class="panel">
+
             <h3>Suara ke ESP32</h3>
-            <button id="btnConnect">Koneksi Bluetooth</button>
-            <div id="bleStatus" style="font-size: 12px; color: #ffcc00; margin-bottom: 15px;">Status: Terputus</div>
-            
-            <button id="btnMic" class="mic-btn" disabled>Mulai Bicara</button>
-            <div id="sttResult">"Hasil ucapan akan muncul di sini..."</div>
+
+            <button id="btnConnect">
+                Koneksi Bluetooth
+            </button>
+
+            <div
+                id="bleStatus"
+                style="font-size: 12px; color: #ffcc00; margin-bottom: 15px;">
+                Status: Terputus
+            </div>
+
+            <button
+                id="btnMic"
+                class="mic-btn"
+                disabled>
+                Mulai Bicara
+            </button>
+
+            <div id="sttResult">
+                "Hasil ucapan akan muncul di sini..."
+            </div>
+
         </div>
+
     </div>
 
+
     <script>
+
         // ==========================================
         // BAGIAN 1: DETEKSI ISYARAT TANGAN (MediaPipe)
         // ==========================================
-        const videoElement = document.querySelector('.input_video');
-        const canvasElement = document.querySelector('.output_canvas');
-        const canvasCtx = canvasElement.getContext('2d');
-        const letterResult = document.getElementById('letterResult');
+
+        const videoElement =
+            document.querySelector('.input_video');
+
+        const canvasElement =
+            document.querySelector('.output_canvas');
+
+        const canvasCtx =
+            canvasElement.getContext('2d');
+
+        const letterResult =
+            document.getElementById('letterResult');
+
+
+        // ==========================================
+        // KONFIGURASI SWITCH KAMERA
+        // ==========================================
+
+        const btnSwitchCamera =
+            document.getElementById('btnSwitchCamera');
+
+        const cameraStatus =
+            document.getElementById('cameraStatus');
+
+        // "user" = kamera depan
+        // "environment" = kamera belakang
+        let currentCamera = "user";
+
+        let cameraStream = null;
+
+        let processingCamera = false;
+
+
+        // ==========================================
+        // TEXT TO SPEECH
+        // ==========================================
 
         let lastSpokenLetter = "";
         let speechCooldown = false;
 
         function speak(text) {
-            if (text && text !== lastSpokenLetter && !speechCooldown) {
+
+            if (
+                text &&
+                text !== lastSpokenLetter &&
+                !speechCooldown
+            ) {
+
                 speechCooldown = true;
+
                 lastSpokenLetter = text;
-                const utterance = new SpeechSynthesisUtterance(text);
-                utterance.lang = 'id-ID'; 
-                window.speechSynthesis.speak(utterance);
-                setTimeout(() => { speechCooldown = false; }, 2000);
+
+                const utterance =
+                    new SpeechSynthesisUtterance(text);
+
+                utterance.lang = 'id-ID';
+
+                window.speechSynthesis.speak(
+                    utterance
+                );
+
+                setTimeout(() => {
+
+                    speechCooldown = false;
+
+                }, 2000);
             }
         }
 
-        // Fungsi Heuristik Sederhana (Contoh: A, B, V)
-        // (Kamu bisa copy-paste logika lengkap A-Z dari jawaban saya sebelumnya ke dalam fungsi ini)
-        function detectGesture(landmarks) {
-            const isIndexOpen = landmarks[8].y < landmarks[6].y;
-            const isMiddleOpen = landmarks[12].y < landmarks[10].y;
-            const isRingOpen = landmarks[16].y < landmarks[14].y;
-            const isPinkyOpen = landmarks[20].y < landmarks[18].y;
 
-            if (isIndexOpen && isMiddleOpen && !isRingOpen && !isPinkyOpen) return "V";
-            else if (isIndexOpen && isMiddleOpen && isRingOpen && isPinkyOpen) return "B";
-            else if (!isIndexOpen && !isMiddleOpen && !isRingOpen && !isPinkyOpen) return "A";
-            return null; 
+        // ==========================================
+        // FUNGSI HEURISTIK SEDERHANA
+        // ==========================================
+
+        function detectGesture(landmarks) {
+
+            const isIndexOpen =
+                landmarks[8].y <
+                landmarks[6].y;
+
+            const isMiddleOpen =
+                landmarks[12].y <
+                landmarks[10].y;
+
+            const isRingOpen =
+                landmarks[16].y <
+                landmarks[14].y;
+
+            const isPinkyOpen =
+                landmarks[20].y <
+                landmarks[18].y;
+
+
+            if (
+                isIndexOpen &&
+                isMiddleOpen &&
+                !isRingOpen &&
+                !isPinkyOpen
+            ) {
+
+                return "V";
+
+            }
+
+            else if (
+                isIndexOpen &&
+                isMiddleOpen &&
+                isRingOpen &&
+                isPinkyOpen
+            ) {
+
+                return "B";
+
+            }
+
+            else if (
+                !isIndexOpen &&
+                !isMiddleOpen &&
+                !isRingOpen &&
+                !isPinkyOpen
+            ) {
+
+                return "A";
+            }
+
+            return null;
         }
 
+
+        // ==========================================
+        // HASIL MEDIAPIPE
+        // ==========================================
+
         function onResults(results) {
+
             canvasCtx.save();
-            canvasCtx.clearRect(0, 0, canvasElement.width, canvasElement.height);
-            canvasCtx.drawImage(results.image, 0, 0, canvasElement.width, canvasElement.height);
 
-            if (results.multiHandLandmarks && results.multiHandLandmarks.length > 0) {
-                for (const landmarks of results.multiHandLandmarks) {
-                    drawConnectors(canvasCtx, landmarks, HAND_CONNECTIONS, {color: '#00FF00', lineWidth: 2});
-                    drawLandmarks(canvasCtx, landmarks, {color: '#FF0000', lineWidth: 1});
+            canvasCtx.clearRect(
+                0,
+                0,
+                canvasElement.width,
+                canvasElement.height
+            );
 
-                    const detectedLetter = detectGesture(landmarks);
+
+            // ======================================
+            // MIRROR HANYA KAMERA DEPAN
+            // ======================================
+
+            if (currentCamera === "user") {
+
+                canvasCtx.translate(
+                    canvasElement.width,
+                    0
+                );
+
+                canvasCtx.scale(-1, 1);
+            }
+
+
+            canvasCtx.drawImage(
+                results.image,
+                0,
+                0,
+                canvasElement.width,
+                canvasElement.height
+            );
+
+
+            // ======================================
+            // DETEKSI TANGAN
+            // ======================================
+
+            if (
+                results.multiHandLandmarks &&
+                results.multiHandLandmarks.length > 0
+            ) {
+
+                for (
+                    const landmarks
+                    of results.multiHandLandmarks
+                ) {
+
+                    drawConnectors(
+                        canvasCtx,
+                        landmarks,
+                        HAND_CONNECTIONS,
+                        {
+                            color: '#00FF00',
+                            lineWidth: 2
+                        }
+                    );
+
+                    drawLandmarks(
+                        canvasCtx,
+                        landmarks,
+                        {
+                            color: '#FF0000',
+                            lineWidth: 1
+                        }
+                    );
+
+
+                    const detectedLetter =
+                        detectGesture(landmarks);
+
+
                     if (detectedLetter) {
-                        letterResult.innerText = detectedLetter;
-                        speak(detectedLetter); 
+
+                        letterResult.innerText =
+                            detectedLetter;
+
+                        speak(detectedLetter);
                     }
                 }
             }
+
+
             canvasCtx.restore();
         }
 
-        const hands = new Hands({locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}`});
-        hands.setOptions({ maxNumHands: 1, modelComplexity: 1, minDetectionConfidence: 0.7, minTrackingConfidence: 0.7 });
+
+        // ==========================================
+        // INISIALISASI MEDIAPIPE HANDS
+        // ==========================================
+
+        const hands = new Hands({
+
+            locateFile: (file) =>
+
+                `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}`
+        });
+
+
+        hands.setOptions({
+
+            maxNumHands: 1,
+
+            modelComplexity: 1,
+
+            minDetectionConfidence: 0.7,
+
+            minTrackingConfidence: 0.7
+        });
+
+
         hands.onResults(onResults);
 
-        const camera = new Camera(videoElement, {
-            onFrame: async () => { await hands.send({image: videoElement}); },
-            width: 640, height: 480
-        });
-        camera.start();
 
         // ==========================================
-        // BAGIAN 2: BLUETOOTH BLE & SPEECH-TO-TEXT
+        // MEMULAI KAMERA
         // ==========================================
-        const btnConnect = document.getElementById('btnConnect');
-        const btnMic = document.getElementById('btnMic');
-        const bleStatus = document.getElementById('bleStatus');
-        const sttResult = document.getElementById('sttResult');
+
+        async function startCamera() {
+
+            try {
+
+                // Hentikan stream kamera sebelumnya
+                if (cameraStream) {
+
+                    cameraStream
+                        .getTracks()
+                        .forEach(track => {
+                            track.stop();
+                        });
+
+                    cameraStream = null;
+                }
+
+
+                // Minta kamera
+                cameraStream =
+                    await navigator.mediaDevices.getUserMedia({
+
+                        video: {
+
+                            facingMode: {
+                                exact: currentCamera
+                            },
+
+                            width: {
+                                ideal: 640
+                            },
+
+                            height: {
+                                ideal: 480
+                            }
+                        },
+
+                        audio: false
+                    });
+
+
+                videoElement.srcObject =
+                    cameraStream;
+
+
+                await videoElement.play();
+
+
+                // Update status
+                if (currentCamera === "user") {
+
+                    cameraStatus.innerText =
+                        "Kamera: Depan";
+
+                    btnSwitchCamera.innerText =
+                        "🔄 Ganti ke Kamera Belakang";
+
+                }
+
+                else {
+
+                    cameraStatus.innerText =
+                        "Kamera: Belakang";
+
+                    btnSwitchCamera.innerText =
+                        "🔄 Ganti ke Kamera Depan";
+                }
+
+
+                console.log(
+                    "Kamera aktif:",
+                    currentCamera
+                );
+
+
+                // Jalankan proses MediaPipe
+                if (!processingCamera) {
+
+                    processingCamera = true;
+
+                    processCamera();
+                }
+
+
+            } catch (error) {
+
+                console.error(
+                    "Gagal membuka kamera:",
+                    error
+                );
+
+
+                // Jika exact facingMode gagal,
+                // coba kamera tanpa exact
+                try {
+
+                    cameraStream =
+                        await navigator.mediaDevices.getUserMedia({
+
+                            video: {
+                                facingMode: currentCamera,
+                                width: {
+                                    ideal: 640
+                                },
+                                height: {
+                                    ideal: 480
+                                }
+                            },
+
+                            audio: false
+                        });
+
+
+                    videoElement.srcObject =
+                        cameraStream;
+
+                    await videoElement.play();
+
+
+                    if (currentCamera === "user") {
+
+                        cameraStatus.innerText =
+                            "Kamera: Depan";
+
+                        btnSwitchCamera.innerText =
+                            "🔄 Ganti ke Kamera Belakang";
+
+                    }
+
+                    else {
+
+                        cameraStatus.innerText =
+                            "Kamera: Belakang";
+
+                        btnSwitchCamera.innerText =
+                            "🔄 Ganti ke Kamera Depan";
+                    }
+
+
+                } catch (secondError) {
+
+                    console.error(
+                        "Kamera tidak dapat digunakan:",
+                        secondError
+                    );
+
+                    cameraStatus.innerText =
+                        "Kamera tidak dapat digunakan";
+
+                    alert(
+                        "Tidak dapat mengakses kamera. " +
+                        "Pastikan izin kamera sudah diberikan."
+                    );
+                }
+            }
+        }
+
+
+        // ==========================================
+        // PROSES FRAME KE MEDIAPIPE
+        // ==========================================
+
+        async function processCamera() {
+
+            if (
+                videoElement.readyState >= 2 &&
+                !videoElement.paused
+            ) {
+
+                try {
+
+                    await hands.send({
+                        image: videoElement
+                    });
+
+                } catch (error) {
+
+                    console.error(
+                        "MediaPipe error:",
+                        error
+                    );
+                }
+            }
+
+
+            requestAnimationFrame(
+                processCamera
+            );
+        }
+
+
+        // ==========================================
+        // SWITCH KAMERA
+        // ==========================================
+
+        btnSwitchCamera.addEventListener(
+            'click',
+            async () => {
+
+                btnSwitchCamera.disabled = true;
+
+                cameraStatus.innerText =
+                    "Mengganti kamera...";
+
+
+                // Depan -> Belakang
+                if (currentCamera === "user") {
+
+                    currentCamera =
+                        "environment";
+                }
+
+                // Belakang -> Depan
+                else {
+
+                    currentCamera =
+                        "user";
+                }
+
+
+                await startCamera();
+
+
+                btnSwitchCamera.disabled =
+                    false;
+            }
+        );
+
+
+        // ==========================================
+        // MULAI KAMERA
+        // ==========================================
+
+        startCamera();
+
+
+        // ==========================================
+        // BAGIAN 2:
+        // BLUETOOTH BLE & SPEECH-TO-TEXT
+        // ==========================================
+
+        const btnConnect =
+            document.getElementById('btnConnect');
+
+        const btnMic =
+            document.getElementById('btnMic');
+
+        const bleStatus =
+            document.getElementById('bleStatus');
+
+        const sttResult =
+            document.getElementById('sttResult');
+
 
         let bleCharacteristic = null;
 
-        // --- Konfigurasi Bluetooth BLE ---
-        const SERVICE_UUID = '4fafc201-1fb5-459e-8fcc-c5c9c331914b';
-        const CHARACTERISTIC_UUID = 'beb5483e-36e1-4688-b7f5-ea07361b26a8';
 
-        btnConnect.addEventListener('click', async () => {
-            try {
-                bleStatus.innerText = "Meminta akses Bluetooth...";
-                bleStatus.style.color = "#ffcc00";
+        // ==========================================
+        // KONFIGURASI BLUETOOTH BLE
+        // ==========================================
 
-                const device = await navigator.bluetooth.requestDevice({
-                    filters: [{ name: 'ESP32_Braille_Proto' }], // Harus sama dengan nama di kode ESP32
-                    optionalServices: [SERVICE_UUID]
-                });
+        const SERVICE_UUID =
+            '4fafc201-1fb5-459e-8fcc-c5c9c331914b';
 
-                bleStatus.innerText = "Menghubungkan...";
-                const server = await device.gatt.connect();
-                const service = await server.getPrimaryService(SERVICE_UUID);
-                bleCharacteristic = await service.getCharacteristic(CHARACTERISTIC_UUID);
+        const CHARACTERISTIC_UUID =
+            'beb5483e-36e1-4688-b7f5-ea07361b26a8';
 
-                bleStatus.innerText = "Status: Terhubung ke ESP32!";
-                bleStatus.style.color = "#00ff00";
-                
-                // Aktifkan tombol Mic setelah bluetooth terhubung
-                btnMic.disabled = false; 
 
-                device.addEventListener('gattserverdisconnected', () => {
-                    bleStatus.innerText = "Status: Terputus!";
-                    bleStatus.style.color = "#ff4d4d";
-                    btnMic.disabled = true;
-                });
+        btnConnect.addEventListener(
+            'click',
+            async () => {
 
-            } catch (error) {
-                console.log(error);
-                bleStatus.innerText = "Gagal terhubung.";
-                bleStatus.style.color = "#ff4d4d";
+                try {
+
+                    bleStatus.innerText =
+                        "Meminta akses Bluetooth...";
+
+                    bleStatus.style.color =
+                        "#ffcc00";
+
+
+                    const device =
+                        await navigator.bluetooth.requestDevice({
+
+                            filters: [
+                                {
+                                    name:
+                                        'ESP32_Braille_Proto'
+                                }
+                            ],
+
+                            optionalServices: [
+                                SERVICE_UUID
+                            ]
+                        });
+
+
+                    bleStatus.innerText =
+                        "Menghubungkan...";
+
+
+                    const server =
+                        await device.gatt.connect();
+
+
+                    const service =
+                        await server.getPrimaryService(
+                            SERVICE_UUID
+                        );
+
+
+                    bleCharacteristic =
+                        await service.getCharacteristic(
+                            CHARACTERISTIC_UUID
+                        );
+
+
+                    bleStatus.innerText =
+                        "Status: Terhubung ke ESP32!";
+
+                    bleStatus.style.color =
+                        "#00ff00";
+
+
+                    // Aktifkan tombol Mic
+                    btnMic.disabled = false;
+
+
+                    device.addEventListener(
+                        'gattserverdisconnected',
+                        () => {
+
+                            bleStatus.innerText =
+                                "Status: Terputus!";
+
+                            bleStatus.style.color =
+                                "#ff4d4d";
+
+                            btnMic.disabled =
+                                true;
+
+                            bleCharacteristic =
+                                null;
+                        }
+                    );
+
+
+                } catch (error) {
+
+                    console.log(error);
+
+                    bleStatus.innerText =
+                        "Gagal terhubung.";
+
+                    bleStatus.style.color =
+                        "#ff4d4d";
+                }
             }
-        });
+        );
 
-        // --- Fungsi Kirim Teks ke ESP32 via BLE ---
+
+        // ==========================================
+        // KIRIM TEKS KE ESP32 VIA BLE
+        // ==========================================
+
         async function sendTextToESP32(text) {
-            if (!bleCharacteristic) return;
+
+            if (!bleCharacteristic)
+                return;
+
+
             try {
-                // Ubah teks menjadi format buffer/byte agar bisa dikirim
-                const encoder = new TextEncoder('utf-8');
-                const data = encoder.encode(text);
-                await bleCharacteristic.writeValue(data);
-                console.log("Berhasil dikirim ke ESP32:", text);
+
+                const encoder =
+                    new TextEncoder('utf-8');
+
+
+                const data =
+                    encoder.encode(text);
+
+
+                await bleCharacteristic.writeValue(
+                    data
+                );
+
+
+                console.log(
+                    "Berhasil dikirim ke ESP32:",
+                    text
+                );
+
+
             } catch (error) {
-                console.error("Gagal mengirim:", error);
+
+                console.error(
+                    "Gagal mengirim:",
+                    error
+                );
             }
         }
 
-        // --- Konfigurasi Speech-to-Text (Web Speech API) ---
-        const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+
+        // ==========================================
+        // SPEECH-TO-TEXT
+        // ==========================================
+
+        const SpeechRecognition =
+            window.SpeechRecognition ||
+            window.webkitSpeechRecognition;
+
+
         if (SpeechRecognition) {
-            const recognition = new SpeechRecognition();
-            recognition.lang = 'id-ID'; // Bahasa Indonesia
-            recognition.interimResults = false;
 
-            btnMic.addEventListener('click', () => {
-                recognition.start();
-                btnMic.innerText = "Mendengarkan...";
-                btnMic.style.backgroundColor = "#ffcc00";
-            });
+            const recognition =
+                new SpeechRecognition();
 
-            recognition.onresult = (event) => {
-                const text = event.results[0][0].transcript;
-                sttResult.innerText = `"${text}"`;
-                // Kirim teks hasil suara ke ESP32
-                sendTextToESP32(text); 
-            };
 
-            recognition.onspeechend = () => {
-                recognition.stop();
-                btnMic.innerText = "Mulai Bicara";
-                btnMic.style.backgroundColor = "#ff4d4d";
-            };
+            recognition.lang =
+                'id-ID';
 
-            recognition.onerror = (event) => {
-                sttResult.innerText = "Error mendengarkan suara.";
-                btnMic.innerText = "Mulai Bicara";
-                btnMic.style.backgroundColor = "#ff4d4d";
-            };
+
+            recognition.interimResults =
+                false;
+
+
+            btnMic.addEventListener(
+                'click',
+                () => {
+
+                    recognition.start();
+
+
+                    btnMic.innerText =
+                        "Mendengarkan...";
+
+
+                    btnMic.style.backgroundColor =
+                        "#ffcc00";
+                }
+            );
+
+
+            recognition.onresult =
+                (event) => {
+
+                    const text =
+                        event.results[0][0]
+                        .transcript;
+
+
+                    sttResult.innerText =
+                        `"${text}"`;
+
+
+                    // Kirim teks ke ESP32
+                    sendTextToESP32(text);
+                };
+
+
+            recognition.onspeechend =
+                () => {
+
+                    recognition.stop();
+
+
+                    btnMic.innerText =
+                        "Mulai Bicara";
+
+
+                    btnMic.style.backgroundColor =
+                        "#ff4d4d";
+                };
+
+
+            recognition.onerror =
+                (event) => {
+
+                    console.error(
+                        "Speech recognition error:",
+                        event.error
+                    );
+
+
+                    sttResult.innerText =
+                        "Error mendengarkan suara.";
+
+
+                    btnMic.innerText =
+                        "Mulai Bicara";
+
+
+                    btnMic.style.backgroundColor =
+                        "#ff4d4d";
+                };
+
+
         } else {
-            sttResult.innerText = "Browser ini tidak mendukung Speech-to-Text.";
+
+            sttResult.innerText =
+                "Browser ini tidak mendukung Speech-to-Text.";
         }
+
+
     </script>
+
 </body>
 </html>
+```
